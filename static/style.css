@@ -214,7 +214,14 @@ html, body {
     background: var(--surface-secondary); padding: 9px 8px; font-size: 11px;
     font-weight: 600; color: var(--text-secondary); text-align: left;
     border-bottom: 2px solid var(--border); white-space: nowrap; user-select: none;
+    cursor: pointer; transition: color var(--transition);
 }
+.stock-table th:hover { color: var(--accent); }
+.stock-table th.th-rank { cursor: default; }
+.stock-table th.sort-asc::after  { content: ' ▲'; font-size: 9px; }
+.stock-table th.sort-desc::after { content: ' ▼'; font-size: 9px; }
+.stock-table th.sort-asc,
+.stock-table th.sort-desc { color: var(--accent); }
 
 .th-rank { width: 36px; text-align: center; }
 .th-code { width: 68px; }

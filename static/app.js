@@ -269,14 +269,100 @@ async function fetchAllPeriods() {
 }
 
 // ================================================================
-// Table rendering
+// Table rendering & sorting
 // ================================================================
+
+let sortKey = null;   // current sort column key, null = unsorted
+let sortDir = 1;      // 1 = asc, -1 = desc
+
+// Parsers: extract numeric value from raw data for sorting
+const SORT_PARSERS = {
+    price:           s => parseFloat(s.price) || 0,
+    changeRatio:     s => parseFloat(s.changeRatio) || 0,
+    cumulativeChange:s => parseFloat(s.cumulativeChange) || 0,
+    turnover:        s => parseFloat(String(s.turnover).replace('%','')) || 0,
+    markcap:         s => parseBigNum(s.markcap),
+    volume:          s => parseBigNum(s.volume),
+    heat:            s => parseBigNum(s.heat),
+    stockCode:       s => String(s.stockCode || ''),
+    name:            s => String(s.name || ''),
+    concepts:        s => String(s.concepts || ''),
+};
+
+function parseBigNum(val) {
+    if (!val) return 0;
+    const s = String(val);
+    if (s.includes('万亿')) return parseFloat(s) * 1e12;
+    if (s.includes('亿'))   return parseFloat(s) * 1e8;
+    if (s.includes('万'))   return parseFloat(s) * 1e4;
+    return parseFloat(s) || 0;
+}
+
+// Column key → th class mapping
+const SORT_COL_MAP = {
+    price:            'th-price',
+    changeRatio:      'th-change',
+    cumulativeChange: 'th-cum',
+    turnover:         'th-turnover',
+    markcap:          'th-cap',
+    volume:           'th-vol',
+    heat:             'th-heat',
+    stockCode:        'th-code',
+    name:             'th-name',
+    concepts:         'th-concepts',
+};
+
+function getSortedData() {
+    if (!sortKey || !SORT_PARSERS[sortKey]) return currentData;
+    const parser = SORT_PARSERS[sortKey];
+    const sorted = [...currentData].sort((a, b) => {
+        const va = parser(a), vb = parser(b);
+        if (va < vb) return -1 * sortDir;
+        if (va > vb) return 1 * sortDir;
+        return 0;
+    });
+    return sorted;
+}
+
+// Click handler on thead — attached after DOM ready
+function setupSortHandler() {
+    const thead = document.querySelector("#stock-table thead");
+    if (!thead) return;
+    thead.addEventListener("click", (e) => {
+        const th = e.target.closest("th");
+        if (!th || th.classList.contains("th-rank")) return;
+
+        let newKey = null;
+        for (const [key, cls] of Object.entries(SORT_COL_MAP)) {
+            if (th.classList.contains(cls)) { newKey = key; break; }
+        }
+        if (!newKey) return;
+
+        if (sortKey === newKey) {
+            sortDir = sortDir === 1 ? -1 : 1;
+        } else {
+            sortKey = newKey;
+            sortDir = -1;
+        }
+        renderTable();
+    });
+}
 
 function renderTable() {
     if (!currentData.length) { renderEmpty(); return; }
 
+    // Update sort indicators in thead
+    document.querySelectorAll("#stock-table thead th").forEach(th => {
+        th.classList.remove("sort-asc", "sort-desc");
+    });
+    if (sortKey && SORT_COL_MAP[sortKey]) {
+        const th = document.querySelector(`#stock-table thead .${SORT_COL_MAP[sortKey]}`);
+        if (th) th.classList.add(sortDir === 1 ? "sort-asc" : "sort-desc");
+    }
+
+    const data = getSortedData();
     let html = "";
-    currentData.forEach((s, i) => {
+    data.forEach((s, i) => {
         const rank = i + 1;
         const rankCls = rank <= 3 ? ` rank-${rank}` : "";
         const chgCls = changeClass(s.changeRatio);
@@ -398,7 +484,7 @@ function jumpToDeepSeek() {
     }, 600);
 }
 
-function jumpToWencai() {
+function jumpToDoubao() {
     document.getElementById("ai-jump-dropdown").classList.remove("open");
     // Build a concise wencai query from the data
     const codes = [];
@@ -408,10 +494,8 @@ function jumpToWencai() {
             if (!codes.includes(s.stockCode)) codes.push(s.stockCode);
         }
     }
-    const query = codes.length > 0
-        ? `分析这些股票：${codes.slice(0, 30).join(',')}`
-        : 'A股涨幅筛选';
-    const url = `https://www.iwencai.com/screener/result?w=${encodeURIComponent(query)}&querytype=stock&sign=${Date.now()}`;
+
+    const url = `https://www.doubao.com/chat/`;
     window.open(url, "_blank", "noopener");
 }
 
@@ -562,6 +646,7 @@ async function init() {
 
     renderSidebar();
     renderSubTabs();
+    setupSortHandler();
     $thresholdInput.value = currentPeriod.threshold;
     $filterLabel.textContent = `${currentPeriod.label}累计涨幅 ≥`;
     $footerTime.textContent = timeNow();
