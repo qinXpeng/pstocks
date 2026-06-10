@@ -48,7 +48,7 @@
     --focus-ring: rgba(59,130,246,0.1);
 
     /* Sidebar */
-    --sidebar-width: 148px;
+    --sidebar-width: 160px;
 }
 
 html, body {
@@ -65,9 +65,7 @@ html, body {
     display: flex;
     flex-direction: column;
     height: 100vh;
-    max-width: 1440px;
-    margin: 0 auto;
-    padding: 0 20px;
+    padding: 0 16px;
 }
 
 /* --- Header --- */
@@ -189,7 +187,7 @@ html, body {
 .threshold-input {
     width: 64px; padding: 6px 4px 6px 10px; border: none;
     font-size: 15px; font-weight: 600; font-family: inherit;
-    text-align: right; outline: none; color: var(--text);
+     outline: none; color: var(--text);
     background: transparent; -moz-appearance: textfield;
 }
 .threshold-input::-webkit-outer-spin-button,
@@ -208,10 +206,10 @@ html, body {
 }
 
 /* --- Stock Table --- */
-.stock-table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 900px; }
+.stock-table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 1000px; }
 .stock-table thead { position: sticky; top: 0; z-index: 10; }
 .stock-table th {
-    background: var(--surface-secondary); padding: 9px 8px; font-size: 11px;
+    background: var(--surface-secondary); padding: 9px 10px; font-size: 11px;
     font-weight: 600; color: var(--text-secondary); text-align: left;
     border-bottom: 2px solid var(--border); white-space: nowrap; user-select: none;
     cursor: pointer; transition: color var(--transition);
@@ -223,20 +221,20 @@ html, body {
 .stock-table th.sort-asc,
 .stock-table th.sort-desc { color: var(--accent); }
 
-.th-rank { width: 36px; text-align: center; }
-.th-code { width: 68px; }
-.th-name { width: 80px; }
-.th-price { width: 64px; text-align: right; }
-.th-change { width: 72px; text-align: right; }
-.th-cum { width: 72px; text-align: right; }
-.th-turnover { width: 60px; text-align: right; }
-.th-cap { width: 80px; text-align: right; }
-.th-vol { width: 80px; text-align: right; }
-.th-heat { width: 72px; text-align: right; }
-.th-concepts { width: 180px; }
+.th-rank { width: 40px; }
+.th-code { width: 72px; }
+.th-name { width: 90px; }
+.th-price { width: 68px; }
+.th-change { width: 76px; }
+.th-cum { width: 76px; }
+.th-turnover { width: 64px; }
+.th-cap { width: 86px; }
+.th-vol { width: 86px; }
+.th-heat { width: 72px; }
+.th-concepts { width: 220px; }
 
 .stock-table td {
-    padding: 9px 8px; font-size: 13px; white-space: nowrap;
+    padding: 9px 10px; font-size: 13px; white-space: nowrap;
     border-bottom: 1px solid var(--border-light);
 }
 .stock-table tbody tr { transition: background 0.12s; }
@@ -245,7 +243,7 @@ html, body {
 .stock-table tbody tr:nth-child(even):hover { background: var(--table-stripe-hover); }
 
 /* Rank */
-.td-rank { text-align: center; font-weight: 600; font-size: 12px; color: var(--text-secondary); }
+.td-rank { font-weight: 600; font-size: 12px; color: var(--text-secondary); }
 tr.rank-1 .td-rank { color: var(--rank-gold); font-weight: 700; font-size: 14px; }
 tr.rank-2 .td-rank { color: var(--rank-silver); font-weight: 700; }
 tr.rank-3 .td-rank { color: var(--rank-bronze); font-weight: 700; }
@@ -259,17 +257,17 @@ tr.rank-3 .td-rank { color: var(--rank-bronze); font-weight: 700; }
 .td-name a:hover { color: var(--accent); text-decoration: underline; }
 
 /* Price / Change / Cum */
-.td-price { text-align: right; font-variant-numeric: tabular-nums; }
-.td-change { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.td-price { font-variant-numeric: tabular-nums; }
+.td-change {  font-weight: 600; font-variant-numeric: tabular-nums; }
 .td-change.up { color: var(--red); }
 .td-change.down { color: var(--green); }
-.td-cum { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.td-cum {  font-weight: 600; font-variant-numeric: tabular-nums; }
 .td-cum.up { color: var(--red); }
 .td-cum.down { color: var(--green); }
 
 /* Turnover / Cap / Vol / Heat */
 .td-turnover, .td-cap, .td-vol, .td-heat {
-    text-align: right; font-size: 12px; color: var(--text-secondary);
+     font-size: 12px; color: var(--text-secondary);
 }
 
 /* Concepts */
