@@ -105,8 +105,13 @@
                 <div class="modal-actions">
                     <button class="btn btn-sm" onclick="copyAIPrompt()">📋 复制</button>
                     <button class="btn btn-sm" onclick="downloadAIPrompt()">💾 下载</button>
-                    <button class="btn btn-sm btn-outline" onclick="jumpToDeepSeek()">🧠 DeepSeek</button>
-                    <button class="btn btn-sm btn-outline" onclick="jumpToWencai()">📊 问财</button>
+                    <div class="dropdown" id="ai-jump-dropdown">
+                        <button class="btn btn-sm btn-outline" onclick="toggleAIDropdown(event)">🚀 跳转AI ▾</button>
+                        <div class="dropdown-menu">
+                            <button class="dropdown-item" onclick="jumpToDeepSeek()"><span class="item-icon">🧠</span> DeepSeek</button>
+                            <button class="dropdown-item" onclick="jumpToWencai()"><span class="item-icon">📊</span> 问财</button>
+                        </div>
+                    </div>
                     <button class="btn-close" onclick="closeAIModal()">✕</button>
                 </div>
             </div>

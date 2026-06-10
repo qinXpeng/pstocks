@@ -377,7 +377,20 @@ function downloadAIPrompt() {
     URL.revokeObjectURL(url);
 }
 
+function toggleAIDropdown(e) {
+    e.stopPropagation();
+    const dd = document.getElementById("ai-jump-dropdown");
+    dd.classList.toggle("open");
+}
+
+// Close dropdown when clicking outside
+document.addEventListener("click", (e) => {
+    const dd = document.getElementById("ai-jump-dropdown");
+    if (dd && !dd.contains(e.target)) dd.classList.remove("open");
+});
+
 function jumpToDeepSeek() {
+    document.getElementById("ai-jump-dropdown").classList.remove("open");
     copyToClipboard(aiPromptText);
     showToast("✅ Prompt 已复制 · 即将跳转 DeepSeek", 2500);
     setTimeout(() => {
@@ -386,6 +399,7 @@ function jumpToDeepSeek() {
 }
 
 function jumpToWencai() {
+    document.getElementById("ai-jump-dropdown").classList.remove("open");
     // Build a concise wencai query from the data
     const codes = [];
     for (const p of PERIODS) {
