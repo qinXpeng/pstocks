@@ -1,0 +1,248 @@
+[
+  {
+    "name": "HMACCOUNT",
+    "value": "39BC364CA6AB0F40",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "Hm_lpvt_f3ecfeb354419b501942b6f9caf8d0db",
+    "value": "1780932556",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "Hm_lvt_f3ecfeb354419b501942b6f9caf8d0db",
+    "value": "1778423186,1778646491,1780932185",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "__mguid_",
+    "value": "f8d3c03fa0334961883efee0168cc730",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "__qca",
+    "value": "P1-9cb18248-1a10-4f89-a1fa-495a9c5cc197",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_clck",
+    "value": "2nib9n%5E2%5Eg6q%5E0%5E2321",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_clsk",
+    "value": "ps3q5o%5E1780932213999%5E1%5E1%5El.clarity.ms%2Fcollect",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_fbp",
+    "value": "fb.1.1778408261857.66609116563964060",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga",
+    "value": "GA1.1.1966688162.1778408264",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga_370Q8HQYD7",
+    "value": "GS2.1.s1780932186$o3$g1$t1780932285$j60$l0$h0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga_76MJLWJGT4",
+    "value": "GS2.2.s1778408268$o1$g0$t1778408270$j58$l0$h0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga_EJJJZFNPTW",
+    "value": "GS2.1.s1780932186$o3$g1$t1780932285$j22$l0$h0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga_K1RSSMGBHL",
+    "value": "GS2.1.s1780932207$o3$g1$t1780932285$j60$l0$h0$d1aACGj6aMlViijLVaVb4PZ58mpiy7zBruA",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga_NTZDYESDX1",
+    "value": "GS2.2.s1780932207$o3$g0$t1780932207$j60$l0$h0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga_XECT8CPR37",
+    "value": "GS2.1.s1780932186$o3$g1$t1780932285$j60$l0$h0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ga_ZDJSDWKJ3P",
+    "value": "GS2.1.s1778423185$o2$g1$t1778423186$j59$l0$h285540452",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_gcl_au",
+    "value": "1.1.316889368.1778408257",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_gid",
+    "value": "GA1.2.16501683.1780932186",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_mg_ckp",
+    "value": "eyJja1RrZERGIjoiIn0=",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_rdt_uuid",
+    "value": "1778408257381.2100f1ed-ef19-4369-a3fd-759943817417",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ss_pp_id",
+    "value": "1249108dabaade11f511778379457748",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_td",
+    "value": "323ea76b-f5e0-40ab-9ee0-eba2c886070c",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_tt_enable_cookie",
+    "value": "1",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_ttp",
+    "value": "01KR8P92NP02351NS0XFB67E2Q_.tt.1",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_twpid",
+    "value": "tw.1778408257283.428409757607105818",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_uetsid",
+    "value": "0005e4a0634e11f183f08d95ca689db3",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_uetvid",
+    "value": "781094d04c5911f1a3bc7957a6394472|16xc1l0|1778423182925|1|1|bat.bing.com/p/insights/c/a",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "_yjsu_yjad",
+    "value": "1778408264.da878e1a-3020-4b57-b87d-df78809d260b",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "ci_sig",
+    "value": "AOl5zrgvOsyscZbcNGpUNRUVB8VhPTEwMDAwNTM4JmI9MjAxMTM2Jms9QUtJRFZvdWxPbGNoS2lxUmxxbFlKcDhCMWFDYW1qYmM5U2JxJmU9MTc4MzUyNDI4NCZ0PTE3ODA5MzIyODQmcj01MTg2NTcwODQmdT0mZj0%3D",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "cipher_device_id",
+    "value": "1778408246656679",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "csrfToken",
+    "value": "ldr2pz2EYXKxsmLdEpHPvMJR",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "ftreport-jssdk%40session",
+    "value": "{%22distinctId%22:%22ftv1yUT2DhqPfFve/oYJnnkff/sm2RIZsGZRv9EjFb8pS2EF0RKRpxL6Ny3F/2+ZY8Nc%22%2C%22firstId%22:%22ftv1nKOUaGl1HswMDUN0Qa3J5YkUrkT8JPPGqALxo8ePzsIArEPcqubvzjd4r7JKJ/M3%22%2C%22latestReferrer%22:%22https://www.futunn.com/screener?chain_id=2WVeIZDDZGI5sF.1l2dnis&global_content={%5C%22promote_id%5C%22%253A13766%2C%5C%22sub_promote_id%5C%22%253A1%2C%5C%22f%5C%22%253A%5C%22nn%252F%5C%22%2C%5C%22b%5C%22%253A%5C%22Tab_%E4%B8%89%E7%BA%A7_Markets-Trading%20Tools-Investment%20Themes%5C%22}%22}",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "locale",
+    "value": "zh-cn",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "locale.sig",
+    "value": "eVtJzhiDzMABPIvfa_Sa-au5krEj-s_mhZ9m_Dq3tvg",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "ttcsid",
+    "value": "1778423179087::C4uuRIV5tiVeuBCeuGvL.2.1778423184932.0::1.-16795.1511::5907.5.532.236::0.0.0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "ttcsid_D0QOPQRC77U7M2KJAGJG",
+    "value": "1778423184931::cXRFdpmkg43SH8N-7OIq.2.1778423184931.0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "ttcsid_D4DUI6JC77UA35RT1N4G",
+    "value": "1778423184931::MboP_KgdTYFpptx3R-fy.2.1778423184931.0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "ttcsid_D4E40SBC77UA35RT20JG",
+    "value": "1778423184931::vgmWEA3imE6IH0rmo8R4.2.1778423184931.0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "ttcsid_D7B154JC77U88C4AAB1G",
+    "value": "1778423184932::3MUXmlXIsumLaezWUpTC.2.1778423184932.0",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "uid",
+    "value": "35719632",
+    "domain": ".futunn.com",
+    "path": "/"
+  },
+  {
+    "name": "web_sig",
+    "value": "ggyb2SdrQUQTXPNq4XgspBNOGiLQI%2B2BopVAijoBAifjFP5t0Ezo6ZZKNePzAqNCK2K2aLFdBsM6I1LckfZn737yPQU7WGhYHNR3RCa0mI3ynnEEyQSW%2BiD4nuXF3qtXShBiHBnr36NMPysYYas%2FZ1GavapRvgYbCdrPzH3krvk%3D",
+    "domain": ".futunn.com",
+    "path": "/"
+  }
+]

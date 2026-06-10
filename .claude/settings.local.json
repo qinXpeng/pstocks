@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:mp.weixin.qq.com)",
+      "Bash(curl -s \"http://localhost:5000/api/screener?period=5&min=33\")",
+      "Bash(python3 -m json.tool)",
+      "Bash(curl -s -X POST http://localhost:5000/api/cookie-set -H 'Content-Type: application/json' -d '{\"cookie\":\"uid=35719632; csrfToken=ldr2pz2EYXKxsmLdEpHPvMJR\"}')",
+      "Bash(python3 *)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}, size: %{size_download} bytes\\\\n\" http://localhost:5000/)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}, size: %{size_download} bytes\\\\n\" http://localhost:5000/style.css)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}, size: %{size_download} bytes\\\\n\" http://localhost:5000/app.js)",
+      "Bash(curl -s -X POST http://localhost:5000/api/export -H 'Content-Type: application/json' -d '{\"thresholds\":{\"3\":18,\"5\":33},\"data\":{}}')",
+      "Bash(fuser -k 5000/tcp)",
+      "WebFetch(domain:www.iwencai.com)",
+      "Bash(curl -s -X POST https://www.iwencai.com/unifiedwap/unified-wap/v2/result/get-robot-data -H 'User-Agent: Mozilla/5.0 \\(Windows NT 10.0; Win64; x64\\) AppleWebKit/537.36 \\(KHTML, like Gecko\\) Chrome/148.0.0.0 Safari/537.36' -H 'Content-Type: application/json' -H 'Origin: https://www.iwencai.com' -H 'Referer: https://www.iwencai.com/' -d '{\"question\":\"累计5日涨幅>=30%的股票\",\"querytype\":\"stock\"}')",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(git init *)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ]
+  }
+}

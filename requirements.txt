@@ -1,0 +1,4 @@
+flask==3.1.2
+flask-cors==6.0.1
+pywencai>=0.13.0
+gunicorn==23.0.0
