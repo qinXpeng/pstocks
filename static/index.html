@@ -50,6 +50,9 @@
                     </div>
                     <div class="filter-right">
                         <span id="result-count" class="result-count"></span>
+                        <button id="btn-export" class="btn btn-sm btn-outline" onclick="exportCurrentTab()" title="导出当前表格数据">
+                            📋 导出
+                        </button>
                     </div>
                 </div>
 
@@ -117,6 +120,23 @@
             </div>
             <div class="modal-body">
                 <pre id="ai-prompt-text" class="export-pre"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- ====== Export Data Modal ====== -->
+    <div id="export-modal" class="modal-overlay" style="display:none">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="export-modal-title">📋 导出数据</h3>
+                <div class="modal-actions">
+                    <button class="btn btn-sm" onclick="copyExportText()">📋 复制</button>
+                    <button class="btn btn-sm" onclick="downloadExportText()">💾 下载</button>
+                    <button class="btn-close" onclick="closeExportModal()">✕</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <pre id="export-text" class="export-pre"></pre>
             </div>
         </div>
     </div>

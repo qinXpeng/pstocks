@@ -422,6 +422,90 @@ function updateResultCount() {
 }
 
 // ================================================================
+// Export current tab data
+// ================================================================
+
+const $exportModal = $("#export-modal");
+const $exportText = $("#export-text");
+const $exportModalTitle = $("#export-modal-title");
+let exportTextContent = "";
+
+function exportCurrentTab() {
+    if (!currentData.length) {
+        showToast("⚠️ 当前无数据可导出");
+        return;
+    }
+
+    exportTextContent = buildExportText();
+    $exportText.textContent = exportTextContent;
+    $exportModalTitle.textContent = `📋 ${currentPeriod.label}累计涨幅 ≥ ${currentPeriod.threshold}% · ${currentData.length}只`;
+    $exportModal.style.display = "flex";
+}
+
+function closeExportModal() {
+    $exportModal.style.display = "none";
+}
+
+function copyExportText() {
+    const copied = copyToClipboard(exportTextContent);
+    if (copied) showToast("✅ 已复制到剪贴板");
+}
+
+function downloadExportText() {
+    const blob = new Blob([exportTextContent], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const now = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `pstocks-${currentPeriod.label}-${now}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function buildExportText() {
+    const lines = [];
+    const now = new Date().toLocaleString("zh-CN");
+
+    lines.push(`# pstocks · ${currentPeriod.label}累计涨幅 ≥ ${currentPeriod.threshold}%`);
+    lines.push(`# 数据来源: 同花顺问财 · 导出时间: ${now}`);
+    lines.push(`# 共 ${currentData.length} 只股票`);
+    lines.push("");
+    lines.push("| # | 代码 | 名称 | 现价 | 当日涨幅 | 累计涨幅 | 换手率 | 市值 | 成交额 | 热度 | 所属概念 |");
+    lines.push("|---|------|------|------|----------|----------|--------|------|--------|------|----------|");
+
+    currentData.forEach((s, i) => {
+        const row = [
+            i + 1,
+            s.stockCode || "--",
+            s.name || "--",
+            fmtPrice(s.price),
+            fmtPct(s.changeRatio),
+            fmtPct(s.cumulativeChange),
+            s.turnover || "--",
+            s.markcap || "--",
+            s.volume || "--",
+            s.heat || "--",
+            (s.concepts || "--").replace(/\|/g, "，"),
+        ];
+        lines.push("| " + row.join(" | ") + " |");
+    });
+
+    lines.push("");
+    lines.push("---");
+    lines.push(`*pstocks · ${now}*`);
+
+    return lines.join("\n");
+}
+
+// Close export modal on overlay click or Escape
+$exportModal.addEventListener("click", (e) => {
+    if (e.target === $exportModal) closeExportModal();
+});
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $exportModal.style.display === "flex") closeExportModal();
+});
+
+// ================================================================
 // AI Analysis — modal with prompt + jump buttons
 // ================================================================
 
