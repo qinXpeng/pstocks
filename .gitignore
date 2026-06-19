@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 *.pyo
 .claude/settings.local.json
+data/cookies.json
+data/jiuyan_token.json
+.playwright-mcp/
