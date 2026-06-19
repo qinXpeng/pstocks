@@ -10,12 +10,16 @@ pstocks — A股多周期涨幅筛选器
 
 import json
 import logging
+import os
+import re
 import time
 import threading
 from typing import Optional
 
 import pywencai
 from flask import Flask, jsonify, request, send_from_directory
+
+import requests as _requests
 
 # --- 屏蔽 TLS/HTTPS 探测引起的 werkzeug "Bad request version" 日志噪音 ---
 class _SuppressTLSLogs(logging.Filter):
@@ -179,6 +183,662 @@ class WencaiService:
 
 
 wencai = WencaiService()
+
+# ---------------------------------------------------------------------------
+# Industry Chain Service — 产业链数据 (akshare + 韭研公社)
+# ---------------------------------------------------------------------------
+CONSTITUENT_CACHE_TTL = 600     # 成分股缓存 10 分钟
+JIUYAN_PAGE_SIZE = 500
+JIUYAN_MAX_PAGES = 10
+JIUYAN_PAGE_SLEEP = 1.2
+BOARD_PAGE_SLEEP = 0.8
+INDUSTRY_CACHE_FILE = os.path.join(os.path.dirname(__file__), "data", "industry_chains_cache.json")
+JIUXIAN_DATA_FILE = os.path.join(os.path.dirname(__file__), "data", "jiuyan_industry.json")
+
+
+class IndustryChainService:
+    """产业链数据服务: akshare 东方财富板块 (主) + 韭研公社 (辅)."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._jiuyan_data: Optional[list] = None
+        self._jiuyan_remote_items: dict[str, dict] = {}
+        self._akshare_boards: Optional[list] = None
+        self._akshare_boards_time: float = 0
+        self._constituent_cache: dict[str, tuple[float, dict]] = {}
+        self._background_refresh_started = False
+        self._get_jiuyan_data()
+        self._load_akshare_board_cache()
+        self._start_background_refresh()
+
+    # ---- Public API ----
+
+    def get_all_chains(self, source: str = "all", search: Optional[str] = None,
+                       keyword: Optional[str] = None) -> list[dict]:
+        """返回合并后的产业链列表。keyword 参数调韭研公社 API 远程搜索."""
+        results: list[dict] = []
+        # keyword 搜索：优先调韭研公社 API
+        if keyword and keyword.strip():
+            remote = self._search_jiuyan_api(keyword.strip())
+            if remote:
+                self._cache_jiuyan_items(remote)
+                results.extend(self._parse_jiuyan_chains(remote))
+        # 补充本地缓存（有 keyword 时也按关键词过滤）
+        if source in ("all", "jiuyan"):
+            jiuyan = self._get_jiuyan_data()
+            if jiuyan:
+                local = self._parse_jiuyan_chains(jiuyan)
+                seen = {r["id"] for r in results}
+                for item in local:
+                    if item["id"] not in seen:
+                        # 有 keyword 时本地结果也要匹配
+                        if keyword and keyword.strip():
+                            kw = keyword.strip().lower()
+                            if kw in item.get("name", "").lower() or kw in item.get("_searchText", ""):
+                                results.append(item)
+                        else:
+                            results.append(item)
+        if source in ("all", "akshare"):
+            results.extend(self._get_akshare_boards())
+        # search 参数：本地过滤
+        if search:
+            s = search.lower()
+            results = [r for r in results
+                       if s in r.get("name", "").lower()
+                       or s in r.get("_searchText", "")]
+        return results
+
+    def _start_background_refresh(self) -> None:
+        """Refresh large industry libraries in the background after file caches load."""
+        if self._background_refresh_started:
+            return
+        if os.environ.get("PSTOCKS_DISABLE_BACKGROUND_REFRESH") == "1":
+            return
+        self._background_refresh_started = True
+        thread = threading.Thread(
+            target=self._background_refresh_industry_libraries,
+            name="industry-library-refresh",
+            daemon=True,
+        )
+        thread.start()
+
+    def _background_refresh_industry_libraries(self) -> None:
+        try:
+            self._refresh_jiuyan_cache()
+        except Exception as e:
+            logging.getLogger(__name__).warning("background jiuyan refresh failed: %s", e)
+        try:
+            self._refresh_board_cache()
+        except Exception as e:
+            logging.getLogger(__name__).warning("background board refresh failed: %s", e)
+
+    def _search_jiuyan_api(self, keyword: str) -> Optional[list]:
+        """调韭研公社 API 搜索产业链 — 优先尝试直连，失败回退本地."""
+        # 尝试方案1: 直接用 token 调 API
+        result = self._try_direct_api(keyword, start=1, limit=30)
+        if result is not None:
+            return result
+        # 方案2: 通过本地缓存匹配
+        return None
+
+    def _try_direct_api(self, keyword: str, start: int = 1, limit: int = 30) -> Optional[list]:
+        data = self._request_jiuyan_api(keyword=keyword, start=start, limit=limit)
+        if data is None:
+            return None
+        result = data.get("result", [])
+        if isinstance(result, list):
+            logging.getLogger(__name__).info(
+                "jiuyan API search '%s' page=%s limit=%s: %d results",
+                keyword, start, limit, len(result))
+            return result
+        return None
+
+    def _request_jiuyan_api(self, keyword: str, start: int = 1, limit: int = 30) -> Optional[dict]:
+        import urllib.request, hashlib
+        url = "https://app.jiuyangongshe.com/jystock-app/api/v1/industry/list"
+        body = json.dumps({"keyword": keyword, "start": start, "limit": limit}).encode("utf-8")
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        timestamp = str(int(time.time() * 1000))
+        token = hashlib.md5(f"Uu0KfOB8iUP69d3c:{timestamp}".encode()).hexdigest()
+        req = urllib.request.Request(url, data=body, headers={
+            "Accept": "application/json, text/plain, */*",
+            "Content-Type": "application/json",
+            "token": token,
+            "platform": "3",
+            "timestamp": timestamp,
+            "Origin": "https://www.jiuyangongshe.com",
+            "Referer": "https://www.jiuyangongshe.com/",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36",
+        })
+        try:
+            with opener.open(req, timeout=10) as resp:
+                data = json.loads(resp.read())
+            if data.get("errCode") == "0":
+                payload = data.get("data", {})
+                return payload if isinstance(payload, dict) else {}
+            else:
+                logging.getLogger(__name__).warning("jiuyan API errCode=%s: %s",
+                    data.get("errCode"), data.get("msg", ""))
+        except Exception as e:
+            logging.getLogger(__name__).warning("jiuyan API failed: %s", e)
+        return None
+
+    def _fetch_jiuyan_live_data(self) -> Optional[list]:
+        """Fetch the live Jiuyan industry-chain list page by page."""
+        items: list[dict] = []
+        seen: set[str] = set()
+        page = 1
+
+        for _ in range(JIUYAN_MAX_PAGES):
+            payload = self._request_jiuyan_api(keyword="", start=page, limit=JIUYAN_PAGE_SIZE)
+            if payload is None:
+                break
+
+            page_items = payload.get("result", [])
+            if not isinstance(page_items, list) or not page_items:
+                break
+
+            for item in page_items:
+                if not isinstance(item, dict):
+                    continue
+                key = str(item.get("industry_id") or item.get("title") or "")
+                if key and key in seen:
+                    continue
+                if key:
+                    seen.add(key)
+                items.append(item)
+
+            if not payload.get("hasNext"):
+                break
+            next_page = payload.get("nextPage")
+            page = int(next_page) if next_page else page + 1
+            time.sleep(JIUYAN_PAGE_SLEEP)
+
+        if not items:
+            return None
+        self._cache_jiuyan_items(items)
+        return items
+
+    def _refresh_jiuyan_cache(self) -> None:
+        live = self._fetch_jiuyan_live_data()
+        if not live:
+            return
+        with self._lock:
+            self._jiuyan_data = live
+        self._save_jiuyan_data(live)
+
+    def get_chain_detail(self, chain_id: str, source: str = "akshare") -> dict:
+        """获取某个产业链的详细信息 (成分股等)."""
+        if source == "akshare":
+            return self._get_akshare_constituents(chain_id)
+        elif source == "jiuyan":
+            return self._get_jiuyan_detail(chain_id)
+        return {"ok": False, "error": "invalid source"}
+
+    def import_jiuyan_data(self, raw_json) -> bool:
+        """导入韭研公社 API 返回的 JSON 数据，保存到磁盘."""
+        os.makedirs(os.path.dirname(JIUXIAN_DATA_FILE), exist_ok=True)
+        with open(JIUXIAN_DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump(raw_json, f, ensure_ascii=False, indent=2)
+        self._jiuyan_data = None  # 强制下次重新加载
+        return True
+
+    # ---- akshare board listing ----
+
+    def _get_akshare_boards(self) -> list[dict]:
+        """获取概念+行业板块列表；请求路径只读内存/磁盘缓存."""
+        if self._akshare_boards:
+            return self._akshare_boards
+
+        cached = self._load_akshare_board_cache()
+        if cached:
+            return cached
+
+        return []
+
+    def _refresh_board_cache(self) -> None:
+        """Background refresh for concept and industry boards."""
+        try:
+            boards = self._fetch_akshare_boards()
+        except Exception:
+            boards = []
+        if not boards:
+            boards = self._fetch_ths_boards()
+        if not boards:
+            return
+        with self._lock:
+            self._akshare_boards = boards
+            self._akshare_boards_time = time.time()
+        self._save_akshare_board_cache(boards)
+
+    def _load_akshare_board_cache(self) -> Optional[list]:
+        """Load cached board data without TTL checks."""
+        if not os.path.exists(INDUSTRY_CACHE_FILE):
+            return None
+        try:
+            mtime = os.path.getmtime(INDUSTRY_CACHE_FILE)
+            with open(INDUSTRY_CACHE_FILE, "r", encoding="utf-8") as f:
+                cached = json.load(f)
+            if not isinstance(cached, list) or not cached:
+                return None
+            self._akshare_boards = cached
+            self._akshare_boards_time = mtime
+            return cached
+        except Exception:
+            return None
+
+    def _save_akshare_board_cache(self, boards: list[dict]) -> None:
+        os.makedirs(os.path.dirname(INDUSTRY_CACHE_FILE), exist_ok=True)
+        try:
+            with open(INDUSTRY_CACHE_FILE, "w", encoding="utf-8") as f:
+                json.dump(boards, f, ensure_ascii=False)
+        except Exception as e:
+            logging.getLogger(__name__).warning("save board cache failed: %s", e)
+
+    def _fetch_akshare_boards(self) -> list[dict]:
+        """直接调东方财富 API 获取概念+行业板块并合并 (绕过 akshare 的 curl_cffi proxy 问题)."""
+        boards: list[dict] = []
+        EM_API = "https://push2.eastmoney.com/api/qt/clist/get"
+        EM_HEADERS = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "Referer": "https://quote.eastmoney.com/",
+        }
+        REQ_PROXIES = {"http": None, "https": None}  # Bypass Windows system proxy
+        COMMON_PARAMS = {
+            "pn": "1", "pz": "5000", "po": "1", "np": "1",
+            "ut": "bd1d9ddb04089700cf9c27f6f7426281",
+            "fltt": "2", "invt": "2",
+            "fields": "f2,f3,f4,f8,f12,f14,f15,f16,f17,f18,f20,f21,f24,f25,f22,f33,f11,f62,f128,f124,f107,f104,f105,f136",
+        }
+        session = _requests.Session()
+        session.trust_env = False
+
+        def _fetch(fs_filter, btype):
+            page = 1
+            total = None
+            while page <= 50:
+                params = {**COMMON_PARAMS, "fs": fs_filter, "fid": "f3", "pn": str(page), "pz": "100"}
+                try:
+                    resp = session.get(EM_API, params=params, headers=EM_HEADERS,
+                                       proxies=REQ_PROXIES, timeout=30)
+                    resp.raise_for_status()
+                    data = resp.json()
+                    payload = data.get("data", {}) or {}
+                    items = payload.get("diff", [])
+                    total = payload.get("total", total)
+                    if not items:
+                        break
+                    for row in items:
+                        up = int(row.get("f104", 0) or 0)
+                        down = int(row.get("f105", 0) or 0)
+                        try:
+                            chg = float(row.get("f3", 0) or 0)
+                        except (ValueError, TypeError):
+                            chg = None
+                        try:
+                            vol_val = float(row.get("f8", 0) or 0)
+                        except (ValueError, TypeError):
+                            vol_val = 0
+                        boards.append({
+                            "id": str(row.get("f12", "")),
+                            "name": str(row.get("f14", "")),
+                            "source": "akshare",
+                            "type": btype,
+                            "stockCount": up + down,
+                            "changePct": chg,
+                            "hotStocks": str(row.get("f128", "") or ""),
+                            "volume": vol_val,
+                        })
+                    if len(items) < 100 or (total and page * 100 >= int(total)):
+                        break
+                    page += 1
+                    time.sleep(BOARD_PAGE_SLEEP)
+                except Exception as e:
+                    logging.getLogger(__name__).warning(
+                        "East Money %s boards fetch failed: %s", btype, e)
+                    break
+
+        _fetch("m:90+t:3+f:!50", "concept")     # 概念板块
+        _fetch("m:90+t:2+f:!50", "industry")    # 行业板块
+        return boards
+
+    def _fetch_ths_boards(self) -> list[dict]:
+        """Fallback board list from Tonghuashun via AkShare."""
+        try:
+            import akshare as ak
+        except ImportError:
+            return []
+
+        boards: list[dict] = []
+
+        def _summary_map(fetcher, name_key):
+            try:
+                df = fetcher()
+            except Exception:
+                return {}
+            mapping = {}
+            for _, row in df.iterrows():
+                name = str(row.get(name_key, "") or "")
+                if not name:
+                    continue
+                mapping[name] = row.to_dict()
+            return mapping
+
+        concept_summary = _summary_map(ak.stock_board_concept_summary_ths, "概念名称")
+        industry_summary = _summary_map(ak.stock_board_industry_summary_ths, "板块")
+
+        try:
+            df = ak.stock_board_concept_name_ths()
+            for _, row in df.iterrows():
+                name = str(row.get("name", "") or "")
+                if not name:
+                    continue
+                summary = concept_summary.get(name, {})
+                boards.append({
+                    "id": str(row.get("code", "") or name),
+                    "name": name,
+                    "source": "ths",
+                    "type": "concept",
+                    "stockCount": int(summary.get("成分股数量", 0) or 0),
+                    "changePct": None,
+                    "hotStocks": str(summary.get("龙头股", "") or ""),
+                    "volume": None,
+                })
+        except Exception as e:
+            logging.getLogger(__name__).warning("THS concept boards fetch failed: %s", e)
+
+        try:
+            df = ak.stock_board_industry_name_ths()
+            for _, row in df.iterrows():
+                name = str(row.get("name", "") or "")
+                if not name:
+                    continue
+                summary = industry_summary.get(name, {})
+                up = int(summary.get("上涨家数", 0) or 0)
+                down = int(summary.get("下跌家数", 0) or 0)
+                boards.append({
+                    "id": str(row.get("code", "") or name),
+                    "name": name,
+                    "source": "ths",
+                    "type": "industry",
+                    "stockCount": up + down,
+                    "changePct": self._safe_float(summary.get("涨跌幅")),
+                    "hotStocks": str(summary.get("领涨股", "") or ""),
+                    "volume": self._safe_float(summary.get("总成交量")),
+                })
+        except Exception as e:
+            logging.getLogger(__name__).warning("THS industry boards fetch failed: %s", e)
+
+        return boards
+
+    # ---- akshare constituent detail ----
+
+    def _get_akshare_constituents(self, board_id: str) -> dict:
+        """获取某个板块的成分股列表 (直接调东方财富 API)."""
+        now = time.time()
+        if board_id in self._constituent_cache:
+            ts, data = self._constituent_cache[board_id]
+            if now - ts < CONSTITUENT_CACHE_TTL:
+                return data
+
+        with self._lock:
+            if board_id in self._constituent_cache:
+                ts, data = self._constituent_cache[board_id]
+                if time.time() - ts < CONSTITUENT_CACHE_TTL:
+                    return data
+
+            EM_API = "https://push2.eastmoney.com/api/qt/clist/get"
+            EM_HEADERS = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Referer": "https://quote.eastmoney.com/",
+            }
+            params = {
+                "pn": "1", "pz": "500", "po": "1", "np": "1",
+                "ut": "bd1d9ddb04089700cf9c27f6f7426281",
+                "fltt": "2", "invt": "2",
+                "fs": f"b:{board_id}+f:!50",
+                "fields": "f2,f3,f4,f8,f12,f14,f15,f16,f17,f18,f20,f21",
+                "fid": "f3",
+            }
+            try:
+                resp = _requests.get(EM_API, params=params, headers=EM_HEADERS,
+                                     proxies={"http": None, "https": None}, timeout=30)
+                data = resp.json()
+                items = data.get("data", {}).get("diff", [])
+                stocks = []
+                for row in items:
+                    stocks.append({
+                        "code": str(row.get("f12", "")),
+                        "name": str(row.get("f14", "")),
+                        "price": self._safe_float(row.get("f2")),
+                        "change": self._safe_float(row.get("f3")),
+                        "volume": self._safe_float(row.get("f6")),
+                        "turnover": self._safe_float(row.get("f8")),
+                        "pe": self._safe_float(row.get("f9")),
+                        "pb": self._safe_float(row.get("f23")),
+                    })
+                result = {"ok": True, "data": stocks, "total": len(stocks)}
+            except Exception as e:
+                result = {"ok": False, "error": f"获取成分股失败: {e}", "data": [], "total": 0}
+
+            self._constituent_cache[board_id] = (time.time(), result)
+            return result
+
+    @staticmethod
+    def _safe_float(val) -> Optional[float]:
+        if val is None or val == "" or val == "nan":
+            return None
+        try:
+            return round(float(val), 2)
+        except (ValueError, TypeError):
+            return None
+
+    # ---- 韭研公社 methods ----
+
+    def _get_jiuyan_data(self) -> Optional[list]:
+        """从磁盘加载韭研公社 JSON."""
+        if self._jiuyan_data is not None:
+            return self._jiuyan_data
+        if not os.path.exists(JIUXIAN_DATA_FILE):
+            return None
+        try:
+            with open(JIUXIAN_DATA_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            # 兼容两种格式: 直接是数组 或 {data: {result: [...]}}
+            if isinstance(raw, list):
+                self._jiuyan_data = raw
+            elif isinstance(raw, dict):
+                result = raw.get("data", {}).get("result") or raw.get("result") or []
+                self._jiuyan_data = result if isinstance(result, list) else []
+            return self._jiuyan_data
+        except Exception:
+            return None
+
+    def _save_jiuyan_data(self, data: list) -> None:
+        """Persist the latest live Jiuyan list as the fallback data file."""
+        os.makedirs(os.path.dirname(JIUXIAN_DATA_FILE), exist_ok=True)
+        try:
+            with open(JIUXIAN_DATA_FILE, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            logging.getLogger(__name__).warning("save jiuyan data failed: %s", e)
+
+    def _parse_jiuyan_chains(self, data: list) -> list[dict]:
+        """将韭研公社 JSON 转为统一产业链列表格式."""
+        chains = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            images = self._extract_jiuyan_images(item)
+            keyword = item.get("keyword", "")
+            parsed = self._parse_keyword(keyword)
+            stock_count = sum(
+                len(stock) for cat in parsed
+                for sub in cat.get("items", [])
+                for stock in sub.get("stocks", [])
+            )
+            chains.append({
+                "id": item.get("title", ""),
+                "name": item.get("title", ""),
+                "source": "jiuyan",
+                "stockCount": stock_count or item.get("browsers_count", 0),
+                "changePct": None,
+                "volume": None,
+                "hotStocks": "",
+                "subcategories": [cat.get("category", "") for cat in parsed],
+                "hasImage": bool(images),
+                "hasContent": bool(item.get("content")),
+                "browsersCount": item.get("browsers_count", 0),
+                "_thumbUrl": images[0] if images else None,
+                "_searchText": (item.get("keyword", "") + " " + item.get("content", "")).lower(),
+            })
+        return chains
+
+    def _get_jiuyan_detail(self, chain_id: str) -> dict:
+        """获取韭研公社某条产业链的详细信息."""
+        item = self._jiuyan_remote_items.get(chain_id)
+        data = self._get_jiuyan_data()
+
+        if not item:
+            for d in data or []:
+                if isinstance(d, dict) and d.get("title") == chain_id:
+                    item = d
+                    break
+        if not item:
+            remote = self._search_jiuyan_api(chain_id)
+            if remote:
+                self._cache_jiuyan_items(remote)
+                for d in remote:
+                    if isinstance(d, dict) and d.get("title") == chain_id:
+                        item = d
+                        break
+                if not item and len(remote) == 1 and isinstance(remote[0], dict):
+                    item = remote[0]
+        if not item:
+            return {"ok": False, "error": f"未找到产业链: {chain_id}", "data": None}
+
+        keyword = item.get("keyword", "")
+        parsed = self._parse_keyword(keyword)
+        images = self._extract_jiuyan_images(item)
+
+        return {
+            "ok": True,
+            "data": {
+                "subcategories": parsed,
+                "content": item.get("content", ""),
+                "images": images,
+                "browsersCount": item.get("browsers_count", 0),
+                "forwardCount": item.get("forward_count", 0),
+                "createTime": item.get("create_time", ""),
+                "updateTime": item.get("update_time", ""),
+            },
+        }
+
+    def _cache_jiuyan_items(self, data: list) -> None:
+        """Cache remote Jiuyan search results so detail lookup can render them."""
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            for key in (item.get("title"), item.get("industry_id")):
+                if key:
+                    self._jiuyan_remote_items[str(key)] = item
+
+    @staticmethod
+    def _extract_jiuyan_images(item: dict) -> list[str]:
+        """Normalize Jiuyan image fields from list, JSON string, or URL string."""
+        raw = item.get("imgs")
+        if raw is None:
+            raw = item.get("images") or item.get("image") or item.get("img")
+
+        if not raw:
+            return []
+
+        if isinstance(raw, str):
+            text = raw.strip()
+            if not text:
+                return []
+            if text.startswith("["):
+                try:
+                    parsed = json.loads(text)
+                except (TypeError, json.JSONDecodeError):
+                    parsed = []
+                raw = parsed
+            elif text.startswith("http://") or text.startswith("https://"):
+                raw = [text]
+            else:
+                raw = [part.strip() for part in text.split(",")]
+
+        if not isinstance(raw, list):
+            return []
+
+        return [url.strip() for url in raw if isinstance(url, str) and url.strip()]
+
+    @staticmethod
+    def _parse_keyword(keyword: str) -> list[dict]:
+        """
+        解析韭研公社 keyword 字段.
+
+        Tab 分隔，偶数位是分类标签，奇数位是子分类映射.
+        子分类内用 ";" 分隔，用 "→" 或 "/" 分隔子分类名和股票列表.
+        股票用 "," 或空格分隔.
+        """
+        if not keyword or not keyword.strip():
+            return []
+
+        parts = keyword.split("\t")
+        result = []
+
+        for i in range(0, len(parts) - 1, 2):
+            category = parts[i].strip()
+            items_text = parts[i + 1] if i + 1 < len(parts) else ""
+
+            if not category or not items_text:
+                continue
+
+            items = []
+            segments = re.split(r'[;；]', items_text)
+
+            for segment in segments:
+                segment = segment.strip()
+                if not segment:
+                    continue
+
+                # 尝试 "→" 再 "/" 作为分隔符
+                sep = "→" if "→" in segment else ("/" if "/" in segment else None)
+                if sep is None:
+                    # 可能是只有股票列表没有子分类名的情况
+                    raw_stocks = re.split(r'[,，\s]+', segment)
+                    stocks = [s.strip() for s in raw_stocks if s.strip() and len(s.strip()) >= 2]
+                    if stocks:
+                        items.append({"subcategory": category, "stocks": stocks})
+                    continue
+
+                subcat, _, stocks_str = segment.partition(sep)
+                subcat = subcat.strip()
+                if not subcat:
+                    continue
+
+                # 解析股票名: 逗号/中文逗号/空格分隔
+                raw_stocks = re.split(r'[,，\s]+', stocks_str.strip())
+                stocks = []
+                for s in raw_stocks:
+                    s = s.strip()
+                    if not s or len(s) < 2:
+                        continue
+                    # 去掉括号中的代码: "北方稀土(600010)" → "北方稀土"
+                    s = re.sub(r'\([^)]*\)', '', s).strip()
+                    if s:
+                        stocks.append(s)
+                if stocks:
+                    items.append({"subcategory": subcat, "stocks": stocks})
+
+            if items:
+                result.append({"category": category, "items": items})
+
+        return result
+
+
+industry_service = IndustryChainService()
 
 # ---------------------------------------------------------------------------
 # Cache helpers
@@ -470,6 +1130,60 @@ def api_export():
     })
 
 
+# ---- Industry Chains ---------------------------------------------------------
+
+@app.route("/api/industry-chains")
+def api_industry_chains():
+    """产业链列表. ?source=jiuyan & search=本地过滤 & keyword=远程搜索"""
+    source = request.args.get("source", "jiuyan")
+    search = request.args.get("search", None)
+    keyword = request.args.get("keyword", None)
+    try:
+        data = industry_service.get_all_chains(source=source, search=search, keyword=keyword)
+        return jsonify({"ok": True, "data": data, "total": len(data)})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e), "data": [], "total": 0})
+
+
+@app.route("/api/industry-chains/<path:chain_id>")
+def api_chain_detail(chain_id):
+    """产业链详情 (成分股). ?source=akshare|jiuyan"""
+    source = request.args.get("source", "akshare")
+    result = industry_service.get_chain_detail(chain_id, source=source)
+    return jsonify(result)
+
+
+@app.route("/api/industry-chains/import", methods=["POST"])
+def api_import_jiuyan():
+    """导入韭研公社产业链 JSON 数据."""
+    body = request.get_json(silent=True)
+    if not body:
+        return jsonify({"ok": False, "error": "无效的 JSON 数据"}), 400
+    try:
+        industry_service.import_jiuyan_data(body)
+        count = 0
+        if isinstance(body, list):
+            count = len(body)
+        elif isinstance(body, dict):
+            result_data = body.get("data", {}).get("result") or body.get("result") or []
+            count = len(result_data) if isinstance(result_data, list) else 0
+        return jsonify({"ok": True, "message": f"导入成功，共 {count} 条产业链数据"})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route("/api/industry-chains/jiuyan-status")
+def api_jiuyan_status():
+    """检查韭研公社数据是否已导入."""
+    exists = os.path.exists(JIUXIAN_DATA_FILE)
+    stats = {}
+    if exists:
+        stats["size"] = os.path.getsize(JIUXIAN_DATA_FILE)
+        jiuyan_data = industry_service._get_jiuyan_data()
+        stats["count"] = len(jiuyan_data) if jiuyan_data else 0
+    return jsonify({"ok": True, "imported": exists, "stats": stats})
+
+
 # ---- No-cache headers (dev) -------------------------------------------------
 
 @app.after_request
@@ -484,7 +1198,8 @@ def add_no_cache(response):
 # Main
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
-    print("🔥 pstocks — A股多周期涨幅筛选器", flush=True)
-    print("   数据源: 同花顺问财 (www.iwencai.com) AI 选股", flush=True)
-    print("   访问地址: http://localhost:5000", flush=True)
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    print("pstocks — A-share multi-period screener", flush=True)
+    print("   Data: iwencai.com AI stock screening", flush=True)
+    print("   URL: http://localhost:5000", flush=True)
+    print("pstocks server running at http://localhost:5000", flush=True)
+    app.run(host="0.0.0.0", port=5000)

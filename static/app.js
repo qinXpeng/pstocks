@@ -7,10 +7,11 @@
 // Categories & Periods
 // ================================================================
 const CATEGORIES = [
-    { id: 'surge',   icon: '📈', label: '阶段涨幅', active: true },
-    { id: 'sector',  icon: '📊', label: '板块分析', active: false, placeholder: true },
-    { id: 'dividend',icon: '💰', label: '高股息',   active: false, placeholder: true },
-    { id: 'value',   icon: '💎', label: '高价值',   active: false, placeholder: true },
+    { id: 'surge',    icon: '📈', label: '阶段涨幅', active: true },
+    { id: 'industry', icon: '🔗', label: '产业库',   active: false },
+    { id: 'sector',   icon: '📊', label: '板块分析', active: false, placeholder: true },
+    { id: 'dividend', icon: '💰', label: '高股息',   active: false, placeholder: true },
+    { id: 'value',    icon: '💎', label: '高价值',   active: false, placeholder: true },
 ];
 
 const PERIODS = [
@@ -30,6 +31,13 @@ let currentData = [];
 let allData = {};
 let isLoading = false;
 
+// Industry chain state
+let industryChains = [];
+let industryDetailCache = {};
+let industrySearchTerm = '';
+let industrySelectedId = null;
+let industryLoading = false;
+
 // ================================================================
 // DOM refs
 // ================================================================
@@ -47,6 +55,12 @@ const $footerStatus = $("#footer-status");
 const $footerTime = $("#footer-time");
 const $toast = $("#toast");
 const $contentArea = $("#content-area");
+
+const $industryPanel = $("#industry-panel");
+const $industrySidebar = $("#industry-sidebar");
+const $industryDetail = $("#industry-detail");
+const $industrySearch = $("#industry-search");
+const $tableContainer = $(".table-container");
 
 // ================================================================
 // Utilities
@@ -96,12 +110,15 @@ function showToast(msg, duration = 2000) {
 
 function renderSidebar() {
     let html = "";
-    CATEGORIES.forEach(cat => {
+    CATEGORIES.forEach((cat, idx) => {
+        if (idx > 0 && cat.id === 'industry') {
+            html += '<div class="sidebar-divider"></div>';
+        }
         const activeCls = cat.id === activeCategory ? " active" : "";
         html += `<button class="sidebar-category${activeCls}" data-cat="${cat.id}">
             <span class="cat-icon">${cat.icon}</span>${cat.label}
         </button>`;
-        if (cat.id === 'surge') {
+        if (cat.id === 'industry') {
             html += '<div class="sidebar-divider"></div>';
         }
     });
@@ -138,18 +155,33 @@ function switchCategory(catId) {
     activeCategory = catId;
     renderSidebar();
 
-    // Show/hide sub-tabs based on category
+    // Hide all panels first
+    $subTabBar.style.display = 'none';
+    $industryPanel.style.display = 'none';
+    if ($tableContainer) $tableContainer.style.display = 'none';
+    $(".filter-bar").style.display = 'none';
+
     if (catId === 'surge') {
         $subTabBar.style.display = 'flex';
+        $(".filter-bar").style.display = 'flex';
+        if ($tableContainer) $tableContainer.style.display = 'block';
         $filterLabel.textContent = `${currentPeriod.label}累计涨幅 ≥`;
         $thresholdInput.value = currentPeriod.threshold;
         const key = String(currentPeriod.period);
         currentData = allData[key] || [];
         if (currentData.length) renderTable(); else renderEmpty();
         updateResultCount();
+    } else if (catId === 'industry') {
+        $industryPanel.style.display = 'flex';
+        if (industryChains.length === 0) {
+            loadIndustryChains();
+        } else {
+            renderIndustrySidebar();
+            if (industrySelectedId) renderIndustryDetail(industrySelectedId + '|jiuyan');
+        }
     } else {
         // Future categories — placeholder
-        $subTabBar.style.display = 'none';
+        if ($tableContainer) $tableContainer.style.display = 'block';
         currentData = [];
         renderPlaceholder(catId);
     }
@@ -419,6 +451,193 @@ function renderPlaceholder(catId) {
 
 function updateResultCount() {
     $resultCount.textContent = currentData.length > 0 ? `共 ${currentData.length} 只股票` : "";
+}
+
+// ================================================================
+// Industry Chain — 韭研公社产业链浏览器 (master-detail layout)
+// ================================================================
+
+async function loadIndustryChains(keyword) {
+    industryLoading = true;
+    renderIndustrySidebar();
+    try {
+        let url = '/api/industry-chains?source=jiuyan';
+        if (keyword) url += '&keyword=' + encodeURIComponent(keyword);
+        const resp = await fetch(url);
+        const data = await resp.json();
+        industryLoading = false;
+        if (data.ok) {
+            industryChains = data.data || [];
+            renderIndustrySidebar();
+            if (industryChains.length > 0 && !industrySelectedId) {
+                selectChain(industryChains[0].id);
+            }
+        } else {
+            $industrySidebar.innerHTML = `<div class="industry-detail-error">❌ ${data.error || '加载失败'}</div>`;
+        }
+    } catch (e) {
+        industryLoading = false;
+        $industrySidebar.innerHTML = `<div class="industry-detail-error">❌ ${e.message}</div>`;
+    }
+}
+
+function renderIndustrySidebar() {
+    if (industryLoading) {
+        $industrySidebar.innerHTML = '<div class="industry-detail-loading"><span class="loading-spinner"></span></div>';
+        return;
+    }
+
+    if (!industryChains.length) {
+        $industrySidebar.innerHTML = `<div style="padding:20px;color:var(--text-muted);text-align:center;font-size:13px">
+            ${industrySearchTerm ? '未搜索到相关产业链' : '暂无数据'}</div>`;
+        return;
+    }
+
+    let html = '';
+    industryChains.forEach(chain => {
+        const active = chain.id === industrySelectedId ? ' active' : '';
+        const count = chain.stockCount ? ` (${chain.stockCount})` : '';
+        html += `<button class="chain-list-item${active}" data-id="${escAttr(chain.id)}">
+            <span class="chain-dot">●</span>${escHtml(chain.name)}<span style="color:var(--text-muted);font-size:11px">${count}</span>
+        </button>`;
+    });
+    $industrySidebar.innerHTML = html;
+
+    $industrySidebar.querySelectorAll('.chain-list-item').forEach(btn => {
+        btn.addEventListener('click', () => selectChain(btn.dataset.id));
+    });
+}
+
+async function selectChain(chainId) {
+    industrySelectedId = chainId;
+    renderIndustrySidebar(); // update active state
+
+    // Show detail for this chain
+    const cacheKey = chainId + '|jiuyan';
+
+    if (!industryDetailCache[cacheKey]) {
+        $industryDetail.innerHTML = '<div class="industry-detail-loading"><span class="loading-spinner"></span> 加载中...</div>';
+        try {
+            const resp = await fetch(`/api/industry-chains/${encodeURIComponent(chainId)}?source=jiuyan`);
+            const data = await resp.json();
+            if (data.ok) {
+                industryDetailCache[cacheKey] = data.data || {};
+            } else {
+                industryDetailCache[cacheKey] = { _error: data.error || '加载失败' };
+            }
+        } catch (e) {
+            industryDetailCache[cacheKey] = { _error: e.message };
+        }
+    }
+
+    renderIndustryDetail(cacheKey);
+}
+
+function renderIndustryDetail(cacheKey) {
+    const detail = industryDetailCache[cacheKey];
+    if (!detail) return;
+    if (detail._error) {
+        $industryDetail.innerHTML = `<div class="industry-detail-error">❌ ${detail._error}</div>`;
+        return;
+    }
+
+    let html = '';
+
+    // Images — full width, no constraints
+    if (detail.images && detail.images.length) {
+        html += '<div class="chain-detail-images">';
+        detail.images.forEach((url, idx) => {
+            const filename = url.split('/').pop() || `chain-${idx}.png`;
+            html += `<div class="chain-img-wrap">
+                <img src="${escAttr(url)}" alt="产业链图" loading="lazy"
+                     onclick="window.open('${escAttr(url)}','_blank')"
+                     onerror="this.parentElement.style.display='none'" title="点击查看大图">
+                <div class="chain-img-actions">
+                    <button class="btn btn-sm" onclick="downloadImage('${escAttr(url)}','${escAttr(filename)}')">💾 下载</button>
+                    <button class="btn btn-sm" onclick="window.open('${escAttr(url)}','_blank')">🔍 大图</button>
+                </div>
+            </div>`;
+        });
+        html += '</div>';
+    }
+
+    // Content body — subcategories + analysis
+    html += '<div class="chain-detail-body">';
+    if (detail.subcategories && detail.subcategories.length) {
+        html += '<div class="chain-detail-sections">';
+        detail.subcategories.forEach(sec => {
+            html += `<div class="chain-detail-section">
+                <h4>${escHtml(sec.category)}</h4>
+                <div class="chain-detail-items">`;
+            (sec.items || []).forEach(item => {
+                html += `<div class="chain-detail-item">
+                    <span class="chain-detail-subcat">${escHtml(item.subcategory)}</span>
+                    <span class="chain-detail-stocks">`;
+                (item.stocks || []).forEach((stock, idx) => {
+                    html += `<a href="${stockUrl('', stock)}" target="_blank" rel="noopener">${escHtml(stock)}</a>`;
+                    if (idx < item.stocks.length - 1) html += ' · ';
+                });
+                html += '</span></div>';
+            });
+            html += '</div></div>';
+        });
+        html += '</div>';
+    }
+    if (detail.content) {
+        html += `<div class="chain-detail-analysis"><h4>📝 行业分析</h4><p>${escHtml(detail.content)}</p></div>`;
+    }
+    if (detail.browsersCount) {
+        html += `<div class="chain-detail-meta">
+            <span>👁 ${detail.browsersCount} 浏览</span>
+            <span>🔄 ${detail.forwardCount || 0} 转发</span>
+        </div>`;
+    }
+    html += '</div>';
+
+    $industryDetail.innerHTML = html;
+}
+
+function downloadImage(url, filename) {
+    fetch(url)
+        .then(r => r.blob())
+        .then(blob => {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast('✅ 已下载');
+        })
+        .catch(() => {
+            window.open(url, '_blank');
+            showToast('⚠️ 已在新标签打开');
+        });
+}
+
+function setupIndustrySearch() {
+    if (!$industrySearch) return;
+    $industrySearch.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+            const kw = this.value.trim();
+            industrySearchTerm = kw;
+            industrySelectedId = null;
+            industryDetailCache = {};
+            $industryDetail.innerHTML = `<div class="industry-detail-empty">
+                <span class="empty-icon">🔗</span><p>选择左侧产业链查看详情</p></div>`;
+            loadIndustryChains(kw || null);
+        }
+    });
+}
+
+// HTML escape helpers
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function escAttr(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // ================================================================
@@ -731,6 +950,7 @@ async function init() {
     renderSidebar();
     renderSubTabs();
     setupSortHandler();
+    setupIndustrySearch();
     $thresholdInput.value = currentPeriod.threshold;
     $filterLabel.textContent = `${currentPeriod.label}累计涨幅 ≥`;
     $footerTime.textContent = timeNow();
